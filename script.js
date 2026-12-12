@@ -55,6 +55,8 @@ const translations = {
     'merch.category': 'Limited merchandise',
     'merch.product': 'Marrolo merch look',
     'merch.made': 'Made to order',
+    'merch.available': 'Available',
+    'merch.soldout': 'Sold out',
     'merch.footer': 'Every piece is made on demand to minimize waste.',
     'merch.cta': 'Request a Piece',
     'contact.eyebrow': 'Contact / social',
@@ -134,6 +136,8 @@ const translations = {
     'merch.category': 'Mercancía de edición limitada',
     'merch.product': 'Estilo Marrolo',
     'merch.made': 'Hecho a pedido',
+    'merch.available': 'Disponible',
+    'merch.soldout': 'Agotado',
     'merch.footer': 'Cada pieza se produce a pedido para minimizar residuos.',
     'merch.cta': 'Solicitar una Pieza',
     'contact.eyebrow': 'Contacto / redes',
@@ -159,6 +163,25 @@ const translations = {
     'portfolio.s4.heading': 'Pasarela de Vancouver',
   }
 };
+
+// ── CMS content (baked into the page at build time) ──
+// The build injects <script type="application/json" id="marrolo-content">
+// with translations and merch data from Sanity. Without it (e.g. opening the
+// raw HTML locally) the defaults above are used unchanged.
+const cmsContent = (() => {
+  try {
+    const el = document.getElementById('marrolo-content');
+    return el ? JSON.parse(el.textContent) : null;
+  } catch (err) {
+    return null;
+  }
+})();
+
+if (cmsContent && cmsContent.i18n) {
+  Object.keys(translations).forEach((lang) => {
+    Object.assign(translations[lang], cmsContent.i18n[lang] || {});
+  });
+}
 
 let currentLang = localStorage.getItem('marrolo-lang') || 'en';
 
@@ -291,7 +314,32 @@ const merchImages = [
   "merch16.PNG", "merch17.JPG", "merch18.PNG", "merch19.PNG", "merch20.PNG",
   "merch21.PNG", "merch22.PNG", "merch23.PNG", "merch24.PNG", "merch25.PNG",
   "merch26.JPG", "merch27.JPG",
-].map((file) => `assets/merch/${file}`);
+].map((file) => ({ src: `assets/merch/${file}` }));
+
+// CMS merch pieces replace the built-in list when present.
+const merchItems = (cmsContent && Array.isArray(cmsContent.merch) && cmsContent.merch.length)
+  ? cmsContent.merch
+  : merchImages;
+
+const pickLang = (value) => (value ? value[currentLang] || value.en : null);
+
+const shuffle = (list) => [...list].sort(() => Math.random() - 0.5);
+
+const merchStatusLabel = (item) => {
+  const status = item.availability === 'available'
+    ? t("merch.available")
+    : item.availability === 'sold_out' ? t("merch.soldout") : t("merch.made");
+  if (typeof item.price !== "number") return status;
+  let price;
+  try {
+    price = new Intl.NumberFormat(currentLang === "es" ? "es-MX" : "en-CA", {
+      style: "currency", currency: item.currency || "CAD", currencyDisplay: "narrowSymbol",
+    }).format(item.price);
+  } catch (err) {
+    price = String(item.price);
+  }
+  return `${status} · ${price} ${item.currency || "CAD"}`;
+};
 
 const merchGrid = document.querySelector("[data-merch-grid]");
 const merchCarousel = document.querySelector("[data-merch-carousel]");
@@ -301,7 +349,11 @@ if (merchGrid && merchCarousel) {
   const merchPrev = merchCarousel.querySelector("[data-merch-prev]");
   const merchNext = merchCarousel.querySelector("[data-merch-next]");
   const itemsPerPage = 3;
-  const shuffledImages = [...merchImages].sort(() => Math.random() - 0.5);
+  // Featured pieces first (shuffled among themselves), then the rest shuffled.
+  const shuffledImages = [
+    ...shuffle(merchItems.filter((item) => item.featured)),
+    ...shuffle(merchItems.filter((item) => !item.featured)),
+  ];
   const pageCount = Math.ceil(shuffledImages.length / itemsPerPage);
   let page = 0;
 
@@ -310,23 +362,29 @@ if (merchGrid && merchCarousel) {
 
     shuffledImages
       .slice(page * itemsPerPage, (page + 1) * itemsPerPage)
-      .forEach((imagePath, slot) => {
+      .forEach((item, slot) => {
         const imageNumber = page * itemsPerPage + slot + 1;
+        const productName = pickLang(item.name) || t("merch.product");
         const card = document.createElement("article");
         card.className = "merch-card is-visible";
 
         const imageLink = document.createElement("a");
         imageLink.className = "merch-image";
         imageLink.href = "#contact";
-        imageLink.setAttribute("aria-label", `${t("merch.product")} ${imageNumber}`);
+        imageLink.setAttribute("aria-label", `${productName} ${imageNumber}`);
 
         const indexLabel = document.createElement("span");
         indexLabel.className = "merch-image-index";
         indexLabel.textContent = `${String(imageNumber).padStart(2, "0")} / ${shuffledImages.length}`;
 
         const image = document.createElement("img");
-        image.src = imagePath;
-        image.alt = `${t("merch.product")} ${imageNumber}`;
+        image.src = item.src;
+        if (item.srcset) {
+          image.srcset = item.srcset;
+          image.sizes = "(max-width: 860px) 100vw, 33vw";
+        }
+        if (item.position) image.style.objectPosition = item.position;
+        image.alt = item.alt || `${productName} ${imageNumber}`;
         image.loading = "lazy";
         image.decoding = "async";
 
@@ -341,14 +399,14 @@ if (merchGrid && merchCarousel) {
         const details = document.createElement("div");
         const category = document.createElement("p");
         category.className = "merch-category";
-        category.textContent = t("merch.category");
+        category.textContent = pickLang(item.category) || t("merch.category");
         const title = document.createElement("h3");
-        title.textContent = t("merch.product");
+        title.textContent = productName;
         details.append(category, title);
 
         const madeToOrder = document.createElement("span");
         madeToOrder.className = "merch-made";
-        madeToOrder.textContent = t("merch.made");
+        madeToOrder.textContent = merchStatusLabel(item);
         meta.append(details, madeToOrder);
         card.append(imageLink, meta);
         merchGrid.append(card);

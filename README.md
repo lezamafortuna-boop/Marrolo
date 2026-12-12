@@ -6,7 +6,9 @@ Portfolio and brand website for **Marrolo**, a contemporary fashion label built 
 
 ## Overview
 
-Marrolo is a static, no-framework website — pure HTML, CSS, and vanilla JavaScript. No build step, no dependencies, no bundler. Open `index.html` in a browser and it works.
+Marrolo is a static, no-framework website — pure HTML, CSS, and vanilla JavaScript. Open `index.html` in a browser and it works.
+
+Content is managed in **Sanity** (admin dashboard at `/admin`). On Vercel, `npm run build` bakes the *published* content into the same HTML and outputs `dist/`. The HTML files in the repo stay the design templates and the fallback. See `CMS_IMPLEMENTATION_SUMMARY.md` (developer) and `ADMIN_USER_GUIDE.md` (site owner).
 
 The site is fully bilingual (English / Spanish), supports light and dark mode, and is optimized for desktop and mobile.
 
